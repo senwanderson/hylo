@@ -1874,7 +1874,7 @@ module.exports = bookshelf.Model.extend(merge({
       const geocoder = mbxGeocoder({ accessToken: process.env.MAPBOX_TOKEN })
 
       geocoder.forwardGeocode({
-        mode: 'mapbox.places-permanent',
+        mode: 'mapbox.places',
         query: group.get('location')
       }).send().then(async (response) => {
         const match = response.body
