@@ -1,7 +1,7 @@
 import Promise from 'bluebird'
 import request from 'request'
 import sharp from 'sharp'
-import { createS3StorageStream, safeBasename } from '../../lib/uploader/storage'
+import { createS3StorageStream, safeBasename, internalizeStorageUrl } from '../../lib/uploader/storage'
 
 module.exports = {
   copyAsset: function (instance, type, attr) {
@@ -29,7 +29,7 @@ function runPipeline (url, filename, type, id, pipeFn) {
   return new Promise((resolve, reject) => {
     sails.log.info('from: ' + url)
 
-    let stream = request.get({url, encoding: null})
+    let stream = request.get({url: internalizeStorageUrl(url), encoding: null})
     if (pipeFn) stream = pipeFn(stream)
     stream = stream.pipe(createS3StorageStream(type, id, {filename}))
 

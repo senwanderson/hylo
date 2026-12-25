@@ -5,6 +5,13 @@ import crypto from 'crypto'
  * The public key comes from the SendGrid webhook security policy attached to the parse setting.
  */
 export function isValidInboundEmailSignature (headers, rawBody) {
+  const webhookSecret = process.env.INBOUND_EMAIL_WEBHOOK_SECRET
+  if (webhookSecret) {
+    const provided = headers['x-inbound-email-secret'] ||
+      ((headers.authorization || '').startsWith('Bearer ') ? headers.authorization.slice(7) : '')
+    return provided === webhookSecret
+  }
+
   const publicKey = process.env.SENDGRID_INBOUND_PARSE_PUBLIC_KEY
   if (!publicKey) {
     // TODO from assistant: fails open until the key is configured in every environment; then remove this branch.

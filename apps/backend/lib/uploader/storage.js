@@ -1,3 +1,4 @@
+import fs from 'fs'
 import path from 'path'
 import aws from 'aws-sdk'
 import { parse } from 'url'
@@ -32,19 +33,103 @@ export function uniqueBasename (basename) {
   return ext ? `${stem}_${suffix}${ext}` : `${stem}_${suffix}`
 }
 
-export function createS3StorageStream (uploadType, id, { userId, fileType, filename }) {
-  ;[
-    'AWS_ACCESS_KEY_ID',
-    'AWS_SECRET_ACCESS_KEY',
-    'AWS_S3_BUCKET',
-    'UPLOADER_PATH_PREFIX'
-  ].forEach(key => {
+/** local disk when STORAGE_DRIVER=local; otherwise the original S3 path. */
+export function storageDriver () {
+  return (process.env.STORAGE_DRIVER || 's3').toLowerCase()
+}
+
+function isLocalStorage () {
+  return storageDriver() === 'local'
+}
+
+function localUploadRoot () {
+  const root = process.env.LOCAL_UPLOAD_DIR
+  if (!root) throw new Error('missing process.env.LOCAL_UPLOAD_DIR')
+  return path.resolve(root)
+}
+
+function publicContentBase () {
+  return (process.env.LOCAL_UPLOAD_PUBLIC_URL || process.env.AWS_S3_CONTENT_URL || '').replace(/\/$/, '')
+}
+
+/** Lets the API fetch a local upload even when the public URL points at the web proxy. */
+export function internalizeStorageUrl (url) {
+  if (!url || !isLocalStorage()) return url
+  const pub = publicContentBase()
+  if (!pub || !String(url).startsWith(pub)) return url
+  const port = process.env.PORT || 3001
+  return String(url).replace(pub, `http://127.0.0.1:${port}/uploads`)
+}
+
+function localFilePath (key) {
+  const root = localUploadRoot()
+  const resolved = path.resolve(root, key)
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    throw new Error('invalid storage key')
+  }
+  return resolved
+}
+
+function createS3Client () {
+  const options = {}
+  if (process.env.AWS_S3_ENDPOINT) {
+    options.endpoint = process.env.AWS_S3_ENDPOINT
+    options.s3ForcePathStyle = process.env.AWS_S3_FORCE_PATH_STYLE !== 'false'
+    options.signatureVersion = 'v4'
+  }
+  if (process.env.AWS_REGION) options.region = process.env.AWS_REGION
+  return new aws.S3(options)
+}
+
+function requireS3Env (keys) {
+  keys.forEach(key => {
     if (!process.env[key]) {
       throw new Error(`missing process.env.${key}`)
     }
   })
+}
 
-  const s3 = new aws.S3()
+function createLocalStorageStream (uploadType, id, { userId, fileType, filename }) {
+  if (!process.env.UPLOADER_PATH_PREFIX) {
+    throw new Error('missing process.env.UPLOADER_PATH_PREFIX')
+  }
+  if (!publicContentBase()) {
+    throw new Error('missing process.env.LOCAL_UPLOAD_PUBLIC_URL or process.env.AWS_S3_CONTENT_URL')
+  }
+
+  const key = makePath(uploadType, id, { userId, fileType, filename })
+  const dest = localFilePath(key)
+  fs.mkdirSync(path.dirname(dest), { recursive: true })
+
+  const wrapper = createWrapperStream()
+  const out = fs.createWriteStream(dest)
+  wrapper.pipe(out)
+
+  out.on('error', err => wrapper.emit('error', err))
+  out.on('finish', () => {
+    wrapper.url = `${publicContentBase()}/${key}`
+    wrapper.triggerFinish()
+  })
+
+  wrapper.upload = {
+    on: () => wrapper.upload
+  }
+  return wrapper
+}
+
+export function createS3StorageStream (uploadType, id, { userId, fileType, filename }) {
+  if (isLocalStorage()) {
+    return createLocalStorageStream(uploadType, id, { userId, fileType, filename })
+  }
+
+  requireS3Env([
+    'AWS_ACCESS_KEY_ID',
+    'AWS_SECRET_ACCESS_KEY',
+    'AWS_S3_BUCKET',
+    'UPLOADER_PATH_PREFIX'
+  ])
+
+  const s3 = createS3Client()
   const wrapper = createWrapperStream()
 
   const upload = s3.upload({
@@ -67,24 +152,32 @@ export function createS3StorageStream (uploadType, id, { userId, fileType, filen
 }
 
 export function deleteS3Objects (urls) {
-  ;[
-    'AWS_ACCESS_KEY_ID',
-    'AWS_SECRET_ACCESS_KEY',
-    'AWS_S3_BUCKET',
-    'UPLOADER_PATH_PREFIX'
-  ].forEach(key => {
-    if (!process.env[key]) {
-      throw new Error(`missing process.env.${key}`)
-    }
-  })
-
   const filteredUrls = urls
     .filter((url) => url && url.includes('/evo-uploads/')) // remove nulls and urls for external media
     .map((url) => {
       return { Key: parse(url).path.slice(1) } // slice off the '/' at the start of the path, for a valid key
     })
 
-  const s3 = new aws.S3()
+  if (isLocalStorage()) {
+    filteredUrls.forEach(({ Key }) => {
+      const key = Key.replace(/^uploads\//, '')
+      try {
+        fs.unlinkSync(localFilePath(key))
+      } catch (err) {
+        if (err.code !== 'ENOENT') console.log(err, err.stack)
+      }
+    })
+    return
+  }
+
+  requireS3Env([
+    'AWS_ACCESS_KEY_ID',
+    'AWS_SECRET_ACCESS_KEY',
+    'AWS_S3_BUCKET',
+    'UPLOADER_PATH_PREFIX'
+  ])
+
+  const s3 = createS3Client()
   s3.deleteObjects({
     Bucket: process.env.AWS_S3_BUCKET,
     Delete: {
@@ -165,16 +258,24 @@ export function writeStringToS3 (content, key, options = {}) {
     ContentType = 'text/plain'
   } = options
 
-  ;[
+  if (isLocalStorage()) {
+    if (!publicContentBase()) {
+      throw new Error('missing process.env.LOCAL_UPLOAD_PUBLIC_URL or process.env.AWS_S3_CONTENT_URL')
+    }
+    const dest = localFilePath(key)
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, content)
+    return Promise.resolve({
+      url: `${publicContentBase()}/${key}`
+    })
+  }
+
+  requireS3Env([
     'AWS_ACCESS_KEY_ID',
     'AWS_SECRET_ACCESS_KEY',
     'AWS_S3_BUCKET',
     'AWS_S3_CONTENT_URL'
-  ].forEach(envKey => {
-    if (!process.env[envKey]) {
-      throw new Error(`missing process.env.${envKey}`)
-    }
-  })
+  ])
 
   // console.log('***************************************************')
   // console.log('***************************************************')
@@ -182,7 +283,7 @@ export function writeStringToS3 (content, key, options = {}) {
   // console.log('\n***************************************************')
   // console.log('\n***************************************************')
 
-  const s3 = new aws.S3()
+  const s3 = createS3Client()
 
   return new Promise((resolve, reject) => {
     s3.putObject({
@@ -203,17 +304,22 @@ export function writeStringToS3 (content, key, options = {}) {
 
 // Delete a single file from S3 by key (path)
 export function deleteFromS3 (key) {
-  ;[
+  if (isLocalStorage()) {
+    try {
+      fs.unlinkSync(localFilePath(key))
+    } catch (err) {
+      if (err.code !== 'ENOENT') return Promise.reject(err)
+    }
+    return Promise.resolve({})
+  }
+
+  requireS3Env([
     'AWS_ACCESS_KEY_ID',
     'AWS_SECRET_ACCESS_KEY',
     'AWS_S3_BUCKET'
-  ].forEach(envKey => {
-    if (!process.env[envKey]) {
-      throw new Error(`missing process.env.${envKey}`)
-    }
-  })
+  ])
 
-  const s3 = new aws.S3()
+  const s3 = createS3Client()
 
   return new Promise((resolve, reject) => {
     s3.deleteObject({

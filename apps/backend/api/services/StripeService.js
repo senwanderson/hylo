@@ -54,20 +54,20 @@ function getStripeContributionCopy ({ locale, currency }) {
   }
 }
 
-// Validate that Stripe secret key is configured
+// Stripe stays optional: a missing key must not prevent the API from starting.
 if (!STRIPE_SECRET_KEY) {
-  throw new Error(
-    '🔴 STRIPE_SECRET_KEY environment variable is not set. ' +
-    'Please add STRIPE_SECRET_KEY to your .env file or environment variables. ' +
-    'You can find this in your Stripe Dashboard: https://dashboard.stripe.com/apikeys'
+  console.warn(
+    'STRIPE_SECRET_KEY is not set. Stripe features stay disabled until a key is configured.'
   )
 }
 
 // Initialize Stripe client with the latest API version
 // Note: API version should match what Stripe expects - check Stripe dashboard for latest
-const stripe = new Stripe(STRIPE_SECRET_KEY, {
-  apiVersion: '2025-10-29.clover' // Updated to match Stripe's expected version
-})
+const stripe = STRIPE_SECRET_KEY
+  ? new Stripe(STRIPE_SECRET_KEY, {
+    apiVersion: '2025-10-29.clover' // Updated to match Stripe's expected version
+  })
+  : null
 
 module.exports = {
 

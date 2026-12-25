@@ -85,6 +85,9 @@ export function handlePage (req, res) {
 }
 
 export const handleStaticPages = server => {
+  // Self-host has no marketing site to proxy; skip when PROXY_HOST is unset.
+  if (!process.env.PROXY_HOST) return
+
   staticPages.forEach(page => {
     if (page === '') page = '/'
     server.get(page, handlePage)

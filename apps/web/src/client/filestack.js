@@ -132,12 +132,18 @@ export function isPickerFileAccepted (file, accept) {
   return extension !== '' && !IMAGE_FILE_EXTENSIONS.includes(extension)
 }
 
-export function uploadedFileToAttachment ({ url, filename, mimetype }) {
+export function uploadedFileToAttachment ({ url, filename, mimetype, file }) {
   return {
     url,
     filename,
-    attachmentType: mimetypeToAttachmentType(mimetype)
+    attachmentType: mimetypeToAttachmentType(mimetype),
+    ...(file ? { file } : {})
   }
+}
+
+/** True when the browser should pick files locally and POST them to /noo/upload. */
+export function usesLocalFilePicker () {
+  return isSandboxMode() || !filestackKey
 }
 
 /**
@@ -198,7 +204,8 @@ function sandboxFilePicker ({
           url: URL.createObjectURL(file),
           filename: file.name,
           mimetype: file.type || 'application/octet-stream',
-          handle: null
+          handle: null,
+          file
         }))
         for (const file of filesUploaded) {
           onFileUploadFinished(transformFile(file))
@@ -219,12 +226,13 @@ function sandboxFilePicker ({
  * Resolves to the same shape the picker passes to onFileUploadFinished.
  */
 export async function uploadFile (file) {
-  if (isSandboxMode()) {
+  if (usesLocalFilePicker()) {
     return transformFile({
       url: URL.createObjectURL(file),
       filename: file.name,
       mimetype: file.type || 'application/octet-stream',
-      handle: null
+      handle: null,
+      file
     })
   }
 
@@ -247,7 +255,7 @@ export function filestackPicker ({
   t,
   ...rest
 }) {
-  if (isSandboxMode()) {
+  if (usesLocalFilePicker()) {
     return sandboxFilePicker({
       attachmentType,
       maxFiles,

@@ -1,8 +1,9 @@
 import express from 'express'
 import compression from 'compression'
 import cookieParser from 'cookie-parser'
+import http from 'http'
 import path from 'path'
-import { fileURLToPath } from 'url'
+import { fileURLToPath, URL } from 'url'
 import apiProxy from './apiProxy.js'
 import appMiddleware from './appMiddleware.js'
 import redirectToApp from './redirectToApp.js'
@@ -41,6 +42,33 @@ function startServer () {
     if (err) throw err
     const elapsed = new Date().getTime() - startTime
     console.log(`listening on port ${port} after ${elapsed}ms (pid ${process.pid})`)
+  })
+
+  // Socket.io polling is proxied as HTTP; upgrades need a raw tunnel to the API.
+  listener.on('upgrade', (req, socket, head) => {
+    if (!req.url.startsWith('/socket.io') && !req.url.startsWith('/noo')) {
+      socket.destroy()
+      return
+    }
+    const target = new URL(process.env.VITE_API_HOST || 'http://localhost:3001')
+    const proxyReq = http.request({
+      hostname: target.hostname,
+      port: target.port || (target.protocol === 'https:' ? 443 : 80),
+      path: req.url,
+      method: req.method,
+      headers: { ...req.headers, host: target.host }
+    })
+    proxyReq.on('upgrade', (proxyRes, proxySocket, proxyHead) => {
+      socket.write('HTTP/1.1 101 Switching Protocols\r\n' +
+        Object.keys(proxyRes.headers).map(key => `${key}: ${proxyRes.headers[key]}`).join('\r\n') +
+        '\r\n\r\n')
+      if (proxyHead && proxyHead.length) socket.write(proxyHead)
+      proxySocket.pipe(socket)
+      socket.pipe(proxySocket)
+    })
+    proxyReq.on('error', () => socket.destroy())
+    if (head && head.length) proxyReq.write(head)
+    proxyReq.end()
   })
 
   function shutdown () {

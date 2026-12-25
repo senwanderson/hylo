@@ -4,6 +4,7 @@ import MapGL, { NavigationControl, useControl } from 'react-map-gl'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { mapbox } from 'config/index'
 import useAppearance from 'hooks/useAppearance'
+import { useTranslation } from 'react-i18next'
 import NativeTerritoriesLayer from './NativeTerritoriesLayers'
 
 // Map each light-mode base layer to its dark-mode Mapbox style equivalent
@@ -52,8 +53,17 @@ const Map = forwardRef(({
     pitch: 0
   }
 }, forwardedRef) => {
+  const { t } = useTranslation()
   const { effectiveColorScheme } = useAppearance()
   const isDarkMode = isDarkModeProp !== undefined ? isDarkModeProp : effectiveColorScheme === 'dark'
+
+  if (!mapbox.token) {
+    return (
+      <div className='flex items-center justify-center w-full h-full min-h-[240px] bg-muted text-foreground-muted p-4 text-center'>
+        {t('Map unavailable')}
+      </div>
+    )
+  }
 
   const [isOverHyloFeature, setIsOverHyloFeature] = useState(false)
 

@@ -1,9 +1,9 @@
 import { UPLOAD_ATTACHMENT } from 'store/constants'
 
 export default function uploadAttachment (type, id, attachment) {
-  const { url, filename, attachmentType } = attachment
+  const { url, filename, attachmentType, file } = attachment
 
-  if (!url) return {}
+  if (!url && !file) return {}
 
   return {
     type: UPLOAD_ATTACHMENT,
@@ -11,12 +11,14 @@ export default function uploadAttachment (type, id, attachment) {
       api: {
         method: 'post',
         path: '/noo/upload',
-        params: {
-          type,
-          id,
-          url,
-          filename
-        }
+        params: file
+          ? { type, id, filename: filename || file.name, file }
+          : {
+              type,
+              id,
+              url,
+              filename
+            }
       }
     },
     meta: {

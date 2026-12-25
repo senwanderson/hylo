@@ -1870,6 +1870,7 @@ module.exports = bookshelf.Model.extend(merge({
   geocodeLocation: async function ({ groupId }) {
     const group = await Group.find(groupId)
     if (group) {
+      if (!process.env.MAPBOX_TOKEN) return
       const geocoder = mbxGeocoder({ accessToken: process.env.MAPBOX_TOKEN })
 
       geocoder.forwardGeocode({

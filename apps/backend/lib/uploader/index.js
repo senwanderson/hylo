@@ -8,7 +8,7 @@ import { safeFetch } from '../safeFetch'
 
 import { createConverterStream } from './converter'
 import { createPostImporter } from './postImporter'
-import { createS3StorageStream } from './storage'
+import { createS3StorageStream, internalizeStorageUrl } from './storage'
 import { validate } from './validation'
 import * as types from './types'
 
@@ -202,7 +202,7 @@ function generateGroupMapVariant ({ sourceUrl, userId, type, id, originalFilenam
 
   const pngFileType = { mime: 'image/png', ext: 'png' }
 
-  const pipeline = request.get({ url: sourceUrl, encoding: null })
+  const pipeline = request.get({ url: internalizeStorageUrl(sourceUrl), encoding: null })
     .on('error', err => {
       if (process.env.NODE_ENV === 'development') console.error('map avatar fetch error', err)
     })

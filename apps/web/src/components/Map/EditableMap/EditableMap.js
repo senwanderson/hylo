@@ -11,10 +11,12 @@ import MapGL from 'react-map-gl'
 import centroid from '@turf/centroid'
 import Icon from 'components/Icon'
 import { mapbox } from 'config/index'
+import { useTranslation } from 'react-i18next'
 
 import 'mapbox-gl/dist/mapbox-gl.css'
 
 export default function EditableMap (props) {
+  const { t } = useTranslation()
   const { locationObject, polygon, savePolygon, startInDrawMode, toggleModal } = props
 
   const fallbackCoords = {
@@ -217,12 +219,14 @@ export default function EditableMap (props) {
         onClick={onClick}
         ref={editorRef}
       >
-        <MapGL
-          {...viewport}
-          mapStyle='mapbox://styles/mapbox/satellite-streets-v12'
-          mapboxAccessToken={mapbox.token}
-          attributionControl={false}
-        />
+        {mapbox.token
+          ? <MapGL
+            {...viewport}
+            mapStyle='mapbox://styles/mapbox/satellite-streets-v12'
+            mapboxAccessToken={mapbox.token}
+            attributionControl={false}
+          />
+          : <div className='flex items-center justify-center w-full h-full min-h-[240px] bg-muted text-foreground-muted p-4 text-center'>{t('Map unavailable')}</div>}
         {drawTools}{zoomTools}{toggleModal && expandTools}
       </DeckGL>
     </>
