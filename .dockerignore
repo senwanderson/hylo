@@ -1,0 +1,15 @@
+.git
+.github
+.cursor
+.claude
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+!**/.env.selfhost.example
+apps/web/test-results
+apps/web/playwright-report
+apps/web/e2e
+*.md
+!docs/SELF_HOSTING.md

@@ -1,0 +1,114 @@
+# Self-host stack for an internal test. Copy .env.selfhost.example to .env.selfhost
+# and run: docker compose -f docker-compose.selfhost.yml --env-file .env.selfhost up --build
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hylo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hylo}
+      POSTGRES_DB: ${POSTGRES_DB:-hylo}
+    volumes:
+      - hylo_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hylo} -d ${POSTGRES_DB:-hylo}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env.selfhost
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-hylo}:${POSTGRES_PASSWORD:-hylo}@db:5432/${POSTGRES_DB:-hylo}
+      DATABASE_SSL: "false"
+      REDIS_URL: redis://redis:6379
+      PORT: 3001
+      RUN_MIGRATIONS: "1"
+    volumes:
+      - hylo_uploads:/data/uploads
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3001/noo/graphql', r => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    env_file:
+      - .env.selfhost
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-hylo}:${POSTGRES_PASSWORD:-hylo}@db:5432/${POSTGRES_DB:-hylo}
+      DATABASE_SSL: "false"
+      REDIS_URL: redis://redis:6379
+      PORT: 3001
+      RUN_MIGRATIONS: "0"
+    volumes:
+      - hylo_uploads:/data/uploads
+    command: ["yarn", "worker"]
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        VITE_API_HOST: http://backend:3001
+        VITE_SOCKET_HOST: ${PUBLIC_URL:-http://localhost:3000}
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
+        VITE_FILESTACK_API_KEY: ${VITE_FILESTACK_API_KEY:-}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_MIXPANEL_TOKEN: ${VITE_MIXPANEL_TOKEN:-}
+        VITE_INTERCOM_APP_ID: ${VITE_INTERCOM_APP_ID:-}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      VITE_API_HOST: http://backend:3001
+      DISABLE_PROXY: "1"
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  hylo_pg:
+  hylo_uploads:

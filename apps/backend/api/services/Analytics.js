@@ -4,7 +4,7 @@ var instance
 
 /** No-op Segment when unit tests, isolated E2E, or explicit opt-out (analytics-node asserts on missing write key). */
 const segmentDisabled =
-  process.env.NODE_ENV === 'test' || process.env.DISABLE_SEGMENT === '1'
+  process.env.NODE_ENV === 'test' || process.env.DISABLE_SEGMENT === '1' || !process.env.SEGMENT_KEY
 
 if (segmentDisabled) {
   instance = {

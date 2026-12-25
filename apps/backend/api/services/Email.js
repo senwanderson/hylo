@@ -30,15 +30,29 @@ const sendEmail = opts => {
     }
     return Promise.resolve(false)
   }
-  return new Promise((resolve, reject) =>
-    api.send(opts, (err, resp) => err ? reject(err) : resolve(resp)))
-    .then((resp) => {
-      return resp || true
-    })
-    .catch(err => {
-      console.error('Error sending email:', err, ' email opts = ', opts)
-      return false
-    })
+  // Original SendWithUs path stays the default whenever a key is present.
+  if (process.env.SENDWITHUS_KEY) {
+    return new Promise((resolve, reject) =>
+      api.send(opts, (err, resp) => err ? reject(err) : resolve(resp)))
+      .then((resp) => {
+        return resp || true
+      })
+      .catch(err => {
+        console.error('Error sending email:', err, ' email opts = ', opts)
+        return false
+      })
+  }
+  if (process.env.SMTP_HOST) {
+    const { sendSmtpEmail } = require('../../lib/email/smtpMailer')
+    return sendSmtpEmail(opts)
+      .then(resp => resp || true)
+      .catch(err => {
+        console.error('Error sending email:', err, ' email opts = ', opts)
+        return false
+      })
+  }
+  console.log(`Email not configured; not sending ${opts.email_id} to ${opts.recipient && opts.recipient.address}`)
+  return Promise.resolve(false)
 }
 
 const defaultOptions = {

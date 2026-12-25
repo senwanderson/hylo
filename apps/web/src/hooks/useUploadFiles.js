@@ -22,7 +22,11 @@ export default function useUploadFiles ({ type, id = ID_FOR_NEW }) {
     for (const file of files) {
       try {
         const fileUploaded = await uploadFile(file)
-        const attachment = uploadedFileToAttachment(fileUploaded)
+        // Filestack still rehosts by URL. Local picks have no handle, so send the File.
+        const attachment = uploadedFileToAttachment({
+          ...fileUploaded,
+          file: fileUploaded.handle ? undefined : (fileUploaded.file || file)
+        })
         const response = await dispatch(uploadAttachment(type, id, attachment))
         if (!response || response.error || !response.payload?.url) {
           throw response?.payload || new Error('No response returned from uploader')

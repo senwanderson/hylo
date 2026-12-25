@@ -8,9 +8,16 @@ import checkClientCredentials from '../api/policies/checkClientCredentials'
 import cors from 'cors'
 import { graphqlCorsOrigin } from './corsAllowedOrigins'
 import oidc from '../api/services/OpenIDConnect'
+import express from 'express'
+import path from 'path'
 
 export default function (app) {
   app.enable('trust proxy')
+
+  // Local disk uploads: served only when STORAGE_DRIVER=local.
+  if ((process.env.STORAGE_DRIVER || '').toLowerCase() === 'local' && process.env.LOCAL_UPLOAD_DIR) {
+    app.use('/uploads', express.static(path.resolve(process.env.LOCAL_UPLOAD_DIR)))
+  }
 
   // XXX: has to come before bodyParser?
   app.use('/noo/oauth', oidc.callback())

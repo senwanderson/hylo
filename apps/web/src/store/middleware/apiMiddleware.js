@@ -57,16 +57,28 @@ export function fetchJSON (path, params, options = {}) {
   const groupSlug = path === '/noo/graphql' ? currentGroupSlugFromLocation() : null
   const method = options.method ? options.method.toLowerCase() : 'get'
   const fetchURL = (options.host) + path + (method === 'get' && params ? '?' + Object.keys(params).map(k => `${k}=${params[k]}`).join('&') : '')
+  const isMultipart = method === 'post' && params && params.file
+  let body = method === 'post' ? JSON.stringify(params) : null
+  const headers = {
+    Accept: 'application/json',
+    Cookie: options.cookie,
+    ...(groupSlug ? { 'X-Hylo-Group-Slug': groupSlug } : {})
+  }
+  if (isMultipart) {
+    const form = new FormData()
+    form.append('type', params.type)
+    if (params.id != null) form.append('id', params.id)
+    if (params.filename) form.append('filename', params.filename)
+    form.append('file', params.file, params.filename || params.file.name)
+    body = form
+  } else if (method === 'post') {
+    headers['Content-Type'] = 'application/json'
+  }
   const fetchOptions = {
     method,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      Cookie: options.cookie,
-      ...(groupSlug ? { 'X-Hylo-Group-Slug': groupSlug } : {})
-    },
+    headers,
     credentials: 'same-origin',
-    body: method === 'post' ? JSON.stringify(params) : null
+    body
   }
   const processResults = (resp) => {
     const { status, statusText, url } = resp

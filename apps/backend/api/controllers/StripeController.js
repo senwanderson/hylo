@@ -12,9 +12,11 @@ const StripeService = require('../services/StripeService')
 const Stripe = require('stripe')
 const { parseJsonObject: parseAccessGrants } = require('../../lib/stripeOfferingMetadata')
 const { grantCheckoutSessionAccess } = require('../../lib/grantCheckoutSessionAccess')
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-  apiVersion: '2025-10-29.clover'
-})
+const stripe = process.env.STRIPE_SECRET_KEY
+  ? new Stripe(process.env.STRIPE_SECRET_KEY, {
+    apiVersion: '2025-10-29.clover'
+  })
+  : null
 /* global bookshelf, StripeAccount, StripeProduct, ContentAccess, GroupMembership, Group, User, Track, Frontend, SubscriptionChangeEvent */
 
 const Email = require('../services/Email')
@@ -574,6 +576,9 @@ module.exports = {
    * POST /noo/stripe/webhook
    */
   webhook: async function (req, res) {
+    if (!stripe && !global.__stripeWebhookConstructEvent) {
+      return res.status(503).json({ error: 'Stripe is not configured' })
+    }
     try {
       let event
       if (global.__stripeWebhookConstructEvent) {

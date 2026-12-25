@@ -1,9 +1,10 @@
 import imageSize from 'image-size'
 import request from 'request'
+import { internalizeStorageUrl } from '../../lib/uploader/storage'
 
 module.exports = function (imageUrl) {
   return new Promise((resolve, reject) => {
-    request(imageUrl, {encoding: null}, (error, resp, body) => {
+    request(internalizeStorageUrl(imageUrl), {encoding: null}, (error, resp, body) => {
       if (error) return reject(error)
 
       if (resp.statusCode !== 200) {

@@ -13,6 +13,7 @@ import loginWithService from 'store/actions/loginWithService'
 import GoogleButton from 'components/GoogleButton'
 import TextInput from 'components/TextInput'
 import { cn, validateEmail } from 'util/index'
+import { google } from 'config/index'
 export default function Signup (props) {
   const dispatch = useDispatch()
   const location = useLocation()
@@ -119,9 +120,11 @@ export default function Signup (props) {
           {t('Create account')}
         </Button>
 
-        <div className='flex justify-center'>
-          <GoogleButton onClick={() => handleSignupWithService('google')} />
-        </div>
+        {google.clientId && (
+          <div className='flex justify-center'>
+            <GoogleButton onClick={() => handleSignupWithService('google')} />
+          </div>
+        )}
       </div>
     </>
   )
